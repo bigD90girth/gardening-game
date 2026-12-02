@@ -5,22 +5,22 @@
 
 export const CROPS = {
   radish: {
-    key: 'radish', name: 'Radish', cost: 5, days: 1, sell: 12,
+    key: 'radish', name: 'Radish', cost: 5, days: 1, sell: 8,
     season: 'spring', color: '#e24545', leaf: '#3f9e4d',
     blurb: 'Fast and cheap. Ready tomorrow.',
   },
   carrot: {
-    key: 'carrot', name: 'Carrot', cost: 10, days: 2, sell: 26,
+    key: 'carrot', name: 'Carrot', cost: 10, days: 2, sell: 18,
     season: 'summer', color: '#f07f13', leaf: '#57a83c',
     blurb: 'Two watered days. Steady earner.',
   },
   tomato: {
-    key: 'tomato', name: 'Tomato', cost: 18, days: 3, sell: 48,
+    key: 'tomato', name: 'Tomato', cost: 18, days: 3, sell: 32,
     season: 'summer', color: '#d92b2b', leaf: '#2f7d32',
     blurb: 'Three days on the vine. Worth the wait.',
   },
   pumpkin: {
-    key: 'pumpkin', name: 'Pumpkin', cost: 30, days: 4, sell: 90,
+    key: 'pumpkin', name: 'Pumpkin', cost: 30, days: 4, sell: 60,
     season: 'autumn', color: '#ff8c1a', leaf: '#2e7d32',
     blurb: 'Four days, one giant prize.',
   },

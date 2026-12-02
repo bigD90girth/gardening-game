@@ -3,7 +3,9 @@
 // are the hero; the HUD, calendar, toolbar and panels frame them.
 
 import { CROPS, CROP_ORDER, SEASONS, seasonOf, dayInSeason, sellPrice } from './crops.js';
-import { COLS, ROWS, GOALS, levelName, currentGoal, seasonProgress } from './garden.js';
+import { COLS, ROWS, GOALS, levelName, currentGoal, seasonProgress, festivalProgress } from './garden.js';
+import { forecastFor } from './weather.js';
+import { UPGRADES, UPGRADE_ORDER, upgradeCost } from './upgrades.js';
 
 export const W = 960;
 export const H = 640;
@@ -235,6 +237,22 @@ export function render(ctx, s, mx, my, t) {
     ctx.textAlign = 'left';
   });
 
+  // Harvest Festival progress bar — the arc, always on screen, with
+  // today's weather and tomorrow's forecast at its left end
+  const fest = festivalProgress(s);
+  const fc = forecastFor(s.day);
+  ctx.fillStyle = '#6b543a';
+  ctx.fillRect(0, 58, W, 12);
+  ctx.fillStyle = '#ffd94d';
+  ctx.fillRect(0, 58, W * fest.pct, 12);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 10px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(`${fc.today.icon} ${fc.today.name} · tomorrow ${fc.tomorrow.icon} ${fc.tomorrow.name}`, 8, 67);
+  ctx.textAlign = 'center';
+  ctx.fillText(`🎃 Harvest Festival Day ${fest.day} · ${fest.earned}/${fest.target} coins · ${fest.daysLeft} days left`, W / 2, 67);
+  ctx.textAlign = 'left';
+
   // ---- garden beds ----
   for (let i = 0; i < COLS * ROWS; i++) {
     const r = plotRect(i);
@@ -252,32 +270,53 @@ export function render(ctx, s, mx, my, t) {
       ctx.beginPath(); ctx.moveTo(r.x + 8, r.y + (r.h / 3) * k); ctx.lineTo(r.x + r.w - 8, r.y + (r.h / 3) * k); ctx.stroke();
     }
     const cx = r.x + r.w / 2, baseY = r.y + r.h - 18;
+    // soil moisture bar — the soil remembers yesterday's water
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(r.x + 8, r.y + r.h - 10, r.w - 16, 5);
+    ctx.fillStyle = '#4da3ff';
+    ctx.fillRect(r.x + 8, r.y + r.h - 10, (r.w - 16) * (p.moisture / 100), 5);
     if (p.weed) drawWeed(ctx, cx - 30, baseY, t, i * 3 + 1);
     if (p.crop) {
-      drawCrop(ctx, p.crop.type, Math.min(3, p.crop.grown), cx, baseY, 1, t, i * 7 + 2);
-      if (p.crop.pest) {
-        ctx.fillStyle = '#222';
-        for (const [dx, dy] of [[-14, -34], [10, -26], [0, -40]]) {
-          ctx.beginPath(); ctx.arc(cx + dx, baseY + dy, 3, 0, Math.PI * 2); ctx.fill();
-        }
-        ctx.fillStyle = '#fff';
-        ctx.font = 'bold 13px sans-serif';
-        ctx.fillText('🐛', cx + 22, baseY - 44);
-      }
-      // water + ripeness
-      if (p.crop.water > 0) {
-        ctx.fillStyle = '#4da3ff';
-        ctx.font = '13px sans-serif';
-        ctx.fillText('💧', r.x + 6, r.y + 16);
-      }
-      if (p.crop.grown >= CROPS[p.crop.type].days) {
-        ctx.fillStyle = '#ffe9a8';
-        ctx.font = 'bold 13px sans-serif';
-        ctx.fillText('✦ RIPE ✦', r.x + r.w / 2 - 26, r.y + 14);
+      if (p.crop.withered) {
+        // a withered crop: brown, drooping, and lost — the cost of neglect
+        ctx.strokeStyle = '#8a6d3b'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(cx, baseY); ctx.quadraticCurveTo(cx - 8, baseY - 14, cx - 14, baseY - 8); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx, baseY); ctx.quadraticCurveTo(cx + 8, baseY - 12, cx + 14, baseY - 6); ctx.stroke();
+        ctx.fillStyle = '#c98a4b';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText('🥀 withered', r.x + 8, r.y + 14);
       } else {
-        ctx.fillStyle = 'rgba(255,255,255,0.85)';
-        ctx.font = '11px sans-serif';
-        ctx.fillText(`${CROPS[p.crop.type].name} ${p.crop.grown}/${CROPS[p.crop.type].days}`, r.x + 8, r.y + 14);
+        drawCrop(ctx, p.crop.type, Math.min(3, p.crop.grown), cx, baseY, 1, t, i * 7 + 2);
+      }
+      if (!p.crop.withered) {
+        if (p.crop.pest) {
+          ctx.fillStyle = '#222';
+          for (const [dx, dy] of [[-14, -34], [10, -26], [0, -40]]) {
+            ctx.beginPath(); ctx.arc(cx + dx, baseY + dy, 3, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 13px sans-serif';
+          ctx.fillText('🐛', cx + 22, baseY - 44);
+        }
+        // moisture + ripeness: a thirsty crop says so before it dies
+        if (p.moisture > 0) {
+          ctx.fillStyle = '#4da3ff';
+          ctx.font = '13px sans-serif';
+          ctx.fillText('💧', r.x + 6, r.y + 16);
+        } else {
+          ctx.fillStyle = '#ffb347';
+          ctx.font = 'bold 11px sans-serif';
+          ctx.fillText('THIRSTY', r.x + 8, r.y + 28);
+        }
+        if (p.crop.grown >= CROPS[p.crop.type].days) {
+          ctx.fillStyle = '#ffe9a8';
+          ctx.font = 'bold 13px sans-serif';
+          ctx.fillText('✦ RIPE ✦', r.x + r.w / 2 - 26, r.y + 14);
+        } else {
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.font = '11px sans-serif';
+          ctx.fillText(`${CROPS[p.crop.type].name} ${p.crop.grown}/${CROPS[p.crop.type].days}`, r.x + 8, r.y + 14);
+        }
       }
     } else if (!p.weed) {
       ctx.fillStyle = 'rgba(255,255,255,0.35)';
@@ -301,12 +340,14 @@ export function render(ctx, s, mx, my, t) {
     const bx = 16 + i * 132, by = 564, bw = 122, bh = 30;
     BUTTONS['tool:' + tl.key] = { x: bx, y: by, w: bw, h: bh };
     const active = s.tool === tl.key;
-    ctx.fillStyle = active ? '#ffe9a8' : 'rgba(255,255,255,0.16)';
+    // an empty can reads as empty: the water button goes dim
+    const dim = tl.key === 'water' && s.can <= 0;
+    ctx.fillStyle = active ? '#ffe9a8' : dim ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.16)';
     rr(ctx, bx, by, bw, bh, 7); ctx.fill();
-    ctx.fillStyle = active ? '#3a2c10' : '#fff';
+    ctx.fillStyle = active ? '#3a2c10' : dim ? 'rgba(255,255,255,0.4)' : '#fff';
     ctx.font = 'bold 14px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(tl.label, bx + bw / 2, by + bh / 2 + 1);
+    ctx.fillText(dim ? '💧 Empty' : tl.label, bx + bw / 2, by + bh / 2 + 1);
     ctx.textAlign = 'left';
   });
   // action buttons
@@ -346,8 +387,8 @@ export function render(ctx, s, mx, my, t) {
     ctx.fillText(`${c.name} ${c.cost}c · own ${s.seeds[key] || 0}`, bx + 8, by + bh / 2 + 1);
   });
   ctx.fillStyle = '#cfe8b8';
-  ctx.font = '12px sans-serif';
-  ctx.fillText('Sells double in its season!', 748, 618);
+  ctx.font = 'bold 12px sans-serif';
+  ctx.fillText(`💧 Water ${s.can}/${s.canMax} · x2 in season!`, 748, 618);
 
   // toasts
   s.toasts.forEach((tt, i) => {
@@ -370,6 +411,7 @@ export function render(ctx, s, mx, my, t) {
   if (s.shopOpen) drawShop(ctx, s);
   if (s.goalsOpen) drawGoals(ctx, s);
   if (s.helpOpen) drawHelp(ctx, s);
+  if (s.festivalResult) drawFestival(ctx, s);
 
   // watering can in hand
   if (s.tool === 'water' && !s.shopOpen && !s.goalsOpen && !s.helpOpen) {
@@ -390,7 +432,7 @@ export function render(ctx, s, mx, my, t) {
 function drawShop(ctx, s) {
   ctx.fillStyle = 'rgba(10,20,10,0.6)';
   ctx.fillRect(0, 0, W, H);
-  const x = 220, y = 110, w = 520, h = 400;
+  const x = 220, y = 60, w = 520, h = 560;
   ctx.fillStyle = '#fdf6e3';
   rr(ctx, x, y, w, h, 14); ctx.fill();
   ctx.strokeStyle = '#7a5a3a'; ctx.lineWidth = 3;
@@ -412,36 +454,64 @@ function drawShop(ctx, s) {
   ctx.textAlign = 'left';
   CROP_ORDER.forEach((key, i) => {
     const c = CROPS[key];
-    const ry = y + 86 + i * 70;
+    const ry = y + 86 + i * 60;
     ctx.fillStyle = i % 2 ? '#f3e9cf' : '#efe2c2';
-    rr(ctx, x + 24, ry, w - 48, 62, 8); ctx.fill();
+    rr(ctx, x + 24, ry, w - 48, 52, 8); ctx.fill();
     ctx.fillStyle = '#3a2c10';
     ctx.font = 'bold 16px sans-serif';
-    ctx.fillText(`${c.name} — ${c.cost}c each`, x + 40, ry + 17);
+    ctx.fillText(`${c.name} — ${c.cost}c each`, x + 40, ry + 16);
     ctx.font = '13px sans-serif';
     ctx.fillStyle = '#6b543a';
-    ctx.fillText(c.blurb, x + 40, ry + 36);
+    ctx.fillText(c.blurb, x + 40, ry + 33);
     const bonus = c.season === seasonOf(s.day).key ? 'x2 this season!' : `x2 in ${c.season}`;
-    ctx.fillText(`Sells ${c.sell}c · ${bonus} · Owned: ${s.seeds[key] || 0}`, x + 40, ry + 53);
+    ctx.fillText(`Sells ${c.sell}c · ${bonus} · Owned: ${s.seeds[key] || 0}`, x + 40, ry + 47);
     const bx = x + w - 150;
-    BUTTONS['shop:buy1:' + key] = { x: bx, y: ry + 13, w: 56, h: 36 };
+    BUTTONS['shop:buy1:' + key] = { x: bx, y: ry + 8, w: 56, h: 34 };
     ctx.fillStyle = '#3f9e4d';
-    rr(ctx, bx, ry + 13, 56, 36, 7); ctx.fill();
+    rr(ctx, bx, ry + 8, 56, 34, 7); ctx.fill();
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 14px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Buy 1', bx + 28, ry + 32);
-    BUTTONS['shop:buy5:' + key] = { x: bx + 64, y: ry + 13, w: 56, h: 36 };
+    ctx.fillText('Buy 1', bx + 28, ry + 27);
+    BUTTONS['shop:buy5:' + key] = { x: bx + 64, y: ry + 8, w: 56, h: 34 };
     ctx.fillStyle = '#2f7d32';
-    rr(ctx, bx + 64, ry + 13, 56, 36, 7); ctx.fill();
+    rr(ctx, bx + 64, ry + 8, 56, 34, 7); ctx.fill();
     ctx.fillStyle = '#fff';
-    ctx.fillText('Buy 5', bx + 92, ry + 32);
+    ctx.fillText('Buy 5', bx + 92, ry + 27);
+    ctx.textAlign = 'left';
+  });
+  // upgrades: the reason to save coins instead of spending them on seeds
+  ctx.fillStyle = '#3a2c10';
+  ctx.font = 'bold 17px sans-serif';
+  ctx.fillText('Upgrades', x + 24, y + 346);
+  UPGRADE_ORDER.forEach((key, i) => {
+    const u = UPGRADES[key];
+    const owned = s.upgrades[key] || 0;
+    const maxed = owned >= u.max;
+    const cost = upgradeCost(s, key);
+    const ry = y + 358 + i * 46;
+    ctx.fillStyle = i % 2 ? '#e8dcc0' : '#e2d3ae';
+    rr(ctx, x + 24, ry, w - 48, 40, 8); ctx.fill();
+    ctx.fillStyle = '#3a2c10';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.fillText(`${u.name} — ${cost}c`, x + 40, ry + 14);
+    ctx.font = '12px sans-serif';
+    ctx.fillStyle = '#6b543a';
+    ctx.fillText(`${u.blurb} Owned: ${owned}${u.max < 99 ? '/' + u.max : ''}`, x + 40, ry + 31);
+    const bx = x + w - 96;
+    BUTTONS['shop:upg:' + key] = { x: bx, y: ry + 5, w: 72, h: 30 };
+    ctx.fillStyle = maxed ? '#9a9a9a' : s.coins >= cost ? '#b8860b' : '#c9b896';
+    rr(ctx, bx, ry + 5, 72, 30, 7); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(maxed ? 'Max' : 'Buy', bx + 36, ry + 21);
     ctx.textAlign = 'left';
   });
   ctx.fillStyle = '#6b543a';
   ctx.font = '13px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('Tip: plant what the season rewards — check the calendar up top.', x + w / 2, y + h - 18);
+  ctx.fillText('Tip: plant what the season rewards — check the calendar up top.', x + w / 2, y + h - 14);
   ctx.textAlign = 'left';
 }
 
@@ -503,13 +573,47 @@ function drawHelp(ctx, s) {
   ctx.font = '15px sans-serif';
   const lines = [
     '1. Pick a seed below, Plant it in an empty bed.',
-    '2. Water it with the can (💧) — crops only grow',
-    '    on days they were watered.',
-    '3. Press End Day (Space). Ripe crops sparkle ✦.',
+    '2. Water it (💧) — the can holds 8 a day, it refills',
+    '    each morning. Crops grow only on moist soil.',
+    '3. Press End Day (Space). Rain soaks every bed free;',
+    '    heatwaves dry them out and wither thirsty crops.',
     '4. Harvest (🧺) to sell. Pull weeds and aphids',
-    '    with the Shovel (🪏) before they slow you.',
+    '    with the Shovel (🪏) before they spread.',
     '5. Crops sell double in their favourite season.',
+    '6. Day 28 is the Harvest Festival — earn 8,000',
+    '    coins by then for GOLD. Upgrades live in the Shop.',
     'Keys: 1-4 tools · Z/X/C/V seeds · Space day · S shop',
   ];
   lines.forEach((ln, i) => ctx.fillText(ln, x + 30, y + 80 + i * 26));
+}
+
+function drawFestival(ctx, s) {
+  // The Day 28 verdict, gold on green, dismissible with one click.
+  const x = 230, y = 220, w = 500, h = 150;
+  ctx.fillStyle = 'rgba(10,20,10,0.55)';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#fff3c4';
+  rr(ctx, x, y, w, h, 14); ctx.fill();
+  ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 3;
+  rr(ctx, x, y, w, h, 14); ctx.stroke();
+  BUTTONS['festival:close'] = { x: x + w - 46, y: y + 12, w: 34, h: 30 };
+  ctx.fillStyle = '#d92b2b';
+  rr(ctx, x + w - 46, y + 12, 34, 30, 6); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 16px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('✕', x + w - 29, y + 28);
+  const medal = { gold: '🏆 GOLD', silver: '🥈 SILVER', bronze: '🥉 BRONZE', missed: 'No medal' }[s.festivalResult];
+  ctx.fillStyle = '#3a2c10';
+  ctx.font = 'bold 26px sans-serif';
+  ctx.fillText('🎃 Harvest Festival!', x + w / 2, y + 56);
+  ctx.font = 'bold 20px sans-serif';
+  ctx.fillText(`${medal} — ${s.earned} coins earned`, x + w / 2, y + 92);
+  ctx.font = '14px sans-serif';
+  ctx.fillStyle = '#6b543a';
+  ctx.fillText(s.festivalResult === 'missed'
+    ? 'The festival came and went. The garden goes on — grow on!'
+    : 'The village feasts on your harvest. The garden goes on!',
+    x + w / 2, y + 122);
+  ctx.textAlign = 'left';
 }

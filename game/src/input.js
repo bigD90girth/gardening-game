@@ -2,7 +2,7 @@
 // Clicks resolve top-down: overlay buttons, toolbar, seed chips, plots.
 
 import { plotAt, BUTTONS, SEED_CHIPS, burst, toast } from './render.js';
-import { plantAt, waterAt, harvestAt, shovelAt, buySeed, endDay } from './garden.js';
+import { plantAt, waterAt, harvestAt, shovelAt, buySeed, buyUpgrade, endDay } from './garden.js';
 import { CROP_ORDER } from './crops.js';
 import { playSfx } from './sound.js';
 
@@ -20,6 +20,9 @@ function say(s, msg, sfx) {
 }
 
 export function handleClick(s, x, y) {
+  // the festival banner takes one click to dismiss, then play resumes
+  if (s.festivalResult) { s.festivalResult = null; return; }
+
   // overlays first
   if (s.shopOpen) {
     const k = hit(BUTTONS, x, y);
@@ -28,6 +31,11 @@ export function handleClick(s, x, y) {
       const [, , n, key] = k.split(':');
       const msg = buySeed(s, key, parseInt(n, 10));
       say(s, msg || `Bought ${n}x seed.`, msg ? 'bad' : 'coin');
+    }
+    if (k && k.startsWith('shop:upg:')) {
+      const key = k.slice('shop:upg:'.length);
+      const msg = buyUpgrade(s, key);
+      say(s, msg || 'Upgrade bought!', msg ? 'bad' : 'coin');
     }
     return;
   }
@@ -54,11 +62,6 @@ export function handleClick(s, x, y) {
 
   const i = plotAt(x, y);
   if (i < 0) return;
-  const r = { x: 0, y: 0 };
-  const rect = document.getElementById('game').getBoundingClientRect();
-  const px = rect.x + ((i % 6) * 150 + 105) * (rect.width / 960);
-  const py = rect.y + (72 + Math.floor(i / 6) * 120 + 56) * (rect.height / 640);
-  void r; void px; void py;
   if (s.tool === 'plant') {
     const msg = plantAt(s, i);
     if (!msg) { burstAtPlot(s, i, '#7ddb6a', 10); say(s, null, 'plant'); }

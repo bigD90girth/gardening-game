@@ -3,7 +3,7 @@
 // harvest for coins, mind the weeds and aphids, chase the goal chain
 // through the seasons. No network, no libraries, canvas only.
 
-import { newGame } from './garden.js';
+import { newGame, checkGoals } from './garden.js';
 import { render, W, H } from './render.js';
 import { handleClick, handleKey } from './input.js';
 import { applyScene } from './demo.js';
@@ -20,6 +20,8 @@ const scene = params.get('scene');
 if (scene) {
   const fm = applyScene(state, scene);
   if (fm) fakeMouse = fm;
+  // staged scenes set day/earned directly: advance the goal chain to match
+  checkGoals(state);
 }
 
 function toGame(e) {
