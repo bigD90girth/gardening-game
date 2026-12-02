@@ -1,7 +1,7 @@
 // Sprout Hollow — mouse and keyboard input.
 // Clicks resolve top-down: overlay buttons, toolbar, seed chips, plots.
 
-import { plotAt, BUTTONS, SEED_CHIPS, burst, toast } from './render.js';
+import { plotAt, plotRect, BUTTONS, SEED_CHIPS, burst, toast } from './render.js';
 import { plantAt, waterAt, harvestAt, shovelAt, buySeed, buyUpgrade, endDay } from './garden.js';
 import { CROP_ORDER } from './crops.js';
 import { playSfx } from './sound.js';
@@ -82,9 +82,8 @@ export function handleClick(s, x, y) {
 }
 
 function burstAtPlot(s, i, color, n) {
-  const cx = 35 + (i % 6) * 150 + 70;
-  const cy = 72 + Math.floor(i / 6) * 120 + 60;
-  burst(s, cx, cy, color, n);
+  const r = plotRect(i);
+  burst(s, r.x + r.w / 2, r.y + r.h / 2, color, n);
 }
 
 export function doEndDay(s) {

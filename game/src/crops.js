@@ -29,10 +29,10 @@ export const CROPS = {
 export const CROP_ORDER = ['radish', 'carrot', 'tomato', 'pumpkin'];
 
 export const SEASONS = [
-  { key: 'spring', name: 'Spring', sky: '#aee3f5', tint: null, bonus: 'Radish x2' },
-  { key: 'summer', name: 'Summer', sky: '#8fd0f0', tint: null, bonus: 'Carrot & Tomato x2' },
-  { key: 'autumn', name: 'Autumn', sky: '#f5c98a', tint: 'rgba(214,124,32,0.10)', bonus: 'Pumpkin x2' },
-  { key: 'winter', name: 'Winter', sky: '#cdd9e5', tint: 'rgba(120,150,190,0.12)', bonus: 'No bonus — weeds spread' },
+  { key: 'spring', name: 'Spring', sky: '#aee3f5', grass: '#c4e8a8', grass2: '#8fc97a', tint: null, bonus: 'Radish x2' },
+  { key: 'summer', name: 'Summer', sky: '#8fd0f0', grass: '#cfe8b8', grass2: '#8fbf6f', tint: null, bonus: 'Carrot & Tomato x2' },
+  { key: 'autumn', name: 'Autumn', sky: '#f5c98a', grass: '#ecd28a', grass2: '#c08a3e', tint: 'rgba(214,124,32,0.12)', bonus: 'Pumpkin x2' },
+  { key: 'winter', name: 'Winter', sky: '#cdd9e5', grass: '#dfe6ea', grass2: '#a7b8b0', tint: 'rgba(150,180,210,0.20)', bonus: 'No bonus — weeds spread' },
 ];
 
 export const SEASON_LEN = 7; // days per season

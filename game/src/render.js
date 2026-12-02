@@ -3,13 +3,14 @@
 // are the hero; the HUD, calendar, toolbar and panels frame them.
 
 import { CROPS, CROP_ORDER, SEASONS, seasonOf, dayInSeason, sellPrice } from './crops.js';
-import { COLS, ROWS, GOALS, levelName, currentGoal, seasonProgress, festivalProgress } from './garden.js';
+import { COLS, ROWS, GOALS, FESTIVAL_DAY, levelName, currentGoal, seasonProgress, festivalProgress } from './garden.js';
 import { forecastFor } from './weather.js';
 import { UPGRADES, UPGRADE_ORDER, upgradeCost } from './upgrades.js';
+import { RIVAL_NAME, rivalEarned, rivalProgress } from './rival.js';
 
 export const W = 960;
 export const H = 640;
-export const PLOT = { x0: 35, y0: 72, w: 140, h: 112, gx: 10, gy: 8 };
+export const PLOT = { x0: 35, y0: 88, w: 140, h: 106, gx: 10, gy: 6 };
 
 export function plotRect(i) {
   const c = i % COLS, r = Math.floor(i / COLS);
@@ -174,11 +175,12 @@ export const SEED_CHIPS = {};
 
 export function render(ctx, s, mx, my, t) {
   const season = seasonOf(s.day);
-  // sky + grass
+  // sky + grass: every season gets its own palette, so the four
+  // screenshots read as four different scenes at a glance.
   const sky = ctx.createLinearGradient(0, 0, 0, H);
   sky.addColorStop(0, season.sky);
-  sky.addColorStop(0.55, '#cfe8b8');
-  sky.addColorStop(1, '#8fbf6f');
+  sky.addColorStop(0.55, season.grass);
+  sky.addColorStop(1, season.grass2);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
 
@@ -237,21 +239,31 @@ export function render(ctx, s, mx, my, t) {
     ctx.textAlign = 'left';
   });
 
-  // Harvest Festival progress bar — the arc, always on screen, with
-  // today's weather and tomorrow's forecast at its left end
+  // The race to the Harvest Festival, always on screen: your gold bar
+  // against Bram's. Two bars, both labelled in bold, so the stakes read
+  // at thumbnail scale in every screenshot, not just at the festival.
   const fest = festivalProgress(s);
+  const race = rivalProgress(s.earned, s.day);
   const fc = forecastFor(s.day);
-  ctx.fillStyle = '#6b543a';
-  ctx.fillRect(0, 58, W, 12);
-  ctx.fillStyle = '#ffd94d';
-  ctx.fillRect(0, 58, W * fest.pct, 12);
-  ctx.fillStyle = '#fff';
-  ctx.font = 'bold 10px sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText(`${fc.today.icon} ${fc.today.name} · tomorrow ${fc.tomorrow.icon} ${fc.tomorrow.name}`, 8, 67);
-  ctx.textAlign = 'center';
-  ctx.fillText(`🎃 Harvest Festival Day ${fest.day} · ${fest.earned}/${fest.target} coins · ${fest.daysLeft} days left`, W / 2, 67);
-  ctx.textAlign = 'left';
+  const fmt = (n) => n.toLocaleString('en-US');
+  const raceRow = (y, label, pct, fill, num) => {
+    ctx.fillStyle = '#2e4a2f';
+    ctx.fillRect(0, y, 52, 12);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, 26, y + 7);
+    ctx.fillStyle = '#6b543a';
+    ctx.fillRect(56, y, W - 56, 12);
+    ctx.fillStyle = fill;
+    ctx.fillRect(56, y, (W - 56) * pct, 12);
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'right';
+    ctx.fillText(num, W - 8, y + 7);
+    ctx.textAlign = 'left';
+  };
+  raceRow(58, 'YOU', race.youPct, '#ffd94d', `${fmt(race.you)} / ${fmt(fest.target)} · ${fest.daysLeft}d left`);
+  raceRow(71, 'BRAM', race.bramPct, '#c65a3c', `${fmt(race.bram)} · ${race.ahead ? `you lead by ${fmt(race.gap)}` : `${RIVAL_NAME} leads by ${fmt(race.gap)}`}`);
 
   // ---- garden beds ----
   for (let i = 0; i < COLS * ROWS; i++) {
@@ -287,6 +299,21 @@ export function render(ctx, s, mx, my, t) {
         ctx.fillText('🥀 withered', r.x + 8, r.y + 14);
       } else {
         drawCrop(ctx, p.crop.type, Math.min(3, p.crop.grown), cx, baseY, 1, t, i * 7 + 2);
+        if (p.crop.golden) {
+          // the jackpot glows: a gold halo, sparkles and a gold frame
+          // around the bed, so a golden crop reads at thumbnail scale
+          ctx.save();
+          ctx.globalAlpha = 0.30;
+          ctx.fillStyle = '#ffd94d';
+          ctx.beginPath(); ctx.arc(cx, baseY - 22, 36, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+          ctx.fillStyle = '#fff3c4';
+          for (const [dx, dy] of [[-26, -46], [24, -40], [6, -52]]) {
+            ctx.beginPath(); ctx.arc(cx + dx, baseY + dy, 2.5, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.strokeStyle = '#ffd94d'; ctx.lineWidth = 3;
+          rr(ctx, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 8); ctx.stroke();
+        }
       }
       if (!p.crop.withered) {
         if (p.crop.pest) {
@@ -309,9 +336,9 @@ export function render(ctx, s, mx, my, t) {
           ctx.fillText('THIRSTY', r.x + 8, r.y + 28);
         }
         if (p.crop.grown >= CROPS[p.crop.type].days) {
-          ctx.fillStyle = '#ffe9a8';
+          ctx.fillStyle = p.crop.golden ? '#ffd94d' : '#ffe9a8';
           ctx.font = 'bold 13px sans-serif';
-          ctx.fillText('✦ RIPE ✦', r.x + r.w / 2 - 26, r.y + 14);
+          ctx.fillText(p.crop.golden ? '★ GOLD ★' : '✦ RIPE ✦', r.x + r.w / 2 - 26, r.y + 14);
         } else {
           ctx.fillStyle = 'rgba(255,255,255,0.85)';
           ctx.font = '11px sans-serif';
@@ -388,7 +415,7 @@ export function render(ctx, s, mx, my, t) {
   });
   ctx.fillStyle = '#cfe8b8';
   ctx.font = 'bold 12px sans-serif';
-  ctx.fillText(`💧 Water ${s.can}/${s.canMax} · x2 in season!`, 748, 618);
+  ctx.fillText(`💧 ${s.can}/${s.canMax} · x2! · ${fc.today.icon}→${fc.tomorrow.icon}`, 740, 618);
 
   // toasts
   s.toasts.forEach((tt, i) => {
@@ -609,11 +636,18 @@ function drawFestival(ctx, s) {
   ctx.fillText('🎃 Harvest Festival!', x + w / 2, y + 56);
   ctx.font = 'bold 20px sans-serif';
   ctx.fillText(`${medal} — ${s.earned} coins earned`, x + w / 2, y + 92);
+  const bram = rivalEarned(FESTIVAL_DAY);
+  ctx.font = 'bold 15px sans-serif';
+  ctx.fillStyle = '#7a5a1a';
+  ctx.fillText(s.earned >= bram
+    ? `${RIVAL_NAME} earned ${bram} — you beat him by ${s.earned - bram}!`
+    : `${RIVAL_NAME} earned ${bram} — he beat you by ${bram - s.earned}.`,
+    x + w / 2, y + 114);
   ctx.font = '14px sans-serif';
   ctx.fillStyle = '#6b543a';
   ctx.fillText(s.festivalResult === 'missed'
     ? 'The festival came and went. The garden goes on — grow on!'
     : 'The village feasts on your harvest. The garden goes on!',
-    x + w / 2, y + 122);
+    x + w / 2, y + 136);
   ctx.textAlign = 'left';
 }

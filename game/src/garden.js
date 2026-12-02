@@ -11,6 +11,7 @@
 import { CROPS, CROP_ORDER, SEASONS, SEASON_LEN, seasonOf, sellPrice } from './crops.js';
 import { weatherFor } from './weather.js';
 import { UPGRADES, upgradeCost } from './upgrades.js';
+import { RIVAL_NAME, rivalEarned } from './rival.js';
 
 export const COLS = 6;
 export const ROWS = 4;
@@ -96,7 +97,7 @@ export function plantAt(s, i) {
   s.seeds[key]--;
   s.plantedTotal++;
   // The soil keeps whatever moisture it holds: rain you banked still counts.
-  p.crop = { type: key, grown: 0, dryDays: 0, withered: false, pest: false };
+  p.crop = { type: key, grown: 0, dryDays: 0, withered: false, pest: false, golden: false };
   s.log.push(`Planted a ${CROPS[key].name}.`);
   checkGoals(s);
   return null;
@@ -123,12 +124,15 @@ export function harvestAt(s, i) {
   const c = p.crop;
   if (c.withered) return 'Withered — clear it with the Shovel.';
   if (c.grown < CROPS[c.type].days) return 'Not ripe yet — water it and end the day.';
-  const price = sellPrice(c.type, s.day);
+  // A golden crop is the jackpot: triple price, season bonus included.
+  const price = sellPrice(c.type, s.day) * (c.golden ? 3 : 1);
   s.coins += price;
   s.earned += price;
   s.harvested[c.type]++;
   s.harvestedTotal++;
-  s.log.push(`Harvested a ${CROPS[c.type].name} for ${price} coins${price > CROPS[c.type].sell ? ' (season bonus x2!)' : ''}.`);
+  s.log.push(c.golden
+    ? `★ GOLDEN ${CROPS[c.type].name}! Sold for ${price} coins — triple!`
+    : `Harvested a ${CROPS[c.type].name} for ${price} coins${price > CROPS[c.type].sell ? ' (season bonus x2!)' : ''}.`);
   p.crop = null;
   checkGoals(s);
   return null;
@@ -187,7 +191,16 @@ function drinkMoisture(s, weather) {
     if (weather.key === 'rain') p.moisture = 100; // rain soaks the bed
     else p.moisture = Math.max(0, p.moisture - weather.drink);
     if (p.moisture > 0) {
+      const wasRipe = p.crop.grown >= CROPS[p.crop.type].days;
       p.crop.grown = Math.min(p.crop.grown + 1, CROPS[p.crop.type].days);
+      // A crop that just ripened has a 1-in-10 chance of turning golden:
+      // the jackpot is decided the moment it ripens, never after, so a
+      // golden crop is always visible on the bed before it is picked.
+      if (!wasRipe && p.crop.grown >= CROPS[p.crop.type].days && !p.crop.golden && Math.random() < 0.1) {
+        p.crop.golden = true;
+        s.log.push(`★ A golden ${CROPS[p.crop.type].name} grew! Worth triple!`);
+        s.toasts.push({ msg: `★ Golden ${CROPS[p.crop.type].name}! Triple price!`, t: 0, life: 3 });
+      }
       p.crop.dryDays = 0;
     } else {
       p.crop.dryDays++;
@@ -253,7 +266,8 @@ function resolveFestival(s) {
   const e = s.earned;
   s.festivalResult = e >= FESTIVAL_TARGET ? 'gold' : e >= 5000 ? 'silver' : e >= 2500 ? 'bronze' : 'missed';
   const label = { gold: 'GOLD', silver: 'SILVER', bronze: 'BRONZE', missed: 'no medal' }[s.festivalResult];
-  s.log.push(`Harvest Festival! You earned ${e} coins — ${label}.`);
+  const bram = rivalEarned(FESTIVAL_DAY);
+  s.log.push(`Harvest Festival! You earned ${e} coins — ${label}. ${RIVAL_NAME} earned ${bram} — ${e >= bram ? 'you beat him!' : `he beat you by ${bram - e}.`}`);
   s.toasts.push({ msg: s.festivalResult === 'missed'
     ? `Harvest Festival came and went — ${e} coins. Keep growing!`
     : `🏆 Harvest Festival — ${label}! ${e} coins earned!`, t: 0, life: 5 });
